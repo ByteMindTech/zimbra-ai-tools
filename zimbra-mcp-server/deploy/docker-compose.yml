@@ -1,0 +1,37 @@
+# Remote deployment behind an existing reverse proxy (Caddy, Traefik, nginx) on a shared Docker network.
+#   cp .env.example .env && edit; install -m 600 /dev/null secrets/zimbra_password && edit it
+#   docker compose up -d --build
+services:
+  zimbra-mcp:
+    build: ..
+    image: zimbra-mcp-server:local
+    container_name: zimbra-mcp
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRANSPORT: http
+      HOST: 0.0.0.0
+      PORT: "3000"
+      OVH_TOOLS_ENABLED: "false"
+      ZIMBRA_PASSWORD_COMMAND: cat /run/secrets/zimbra_password
+    secrets:
+      - zimbra_password
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    networks:
+      - proxy
+
+secrets:
+  zimbra_password:
+    file: ./secrets/zimbra_password
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}
