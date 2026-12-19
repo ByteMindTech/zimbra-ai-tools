@@ -228,7 +228,8 @@ export class ZimbraClient {
   async downloadPart(
     messageId: string,
     part: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    maxBytes = 50 * 1024 * 1024
   ): Promise<{ data: Buffer; contentType: string; filename: string | undefined }> {
     const url = new URL(`${this.opts.baseUrl}/service/home/~/`);
     url.searchParams.set("auth", "co");
@@ -261,7 +262,7 @@ export class ZimbraClient {
       }
     }
     return {
-      data: Buffer.from(await response.arrayBuffer()),
+      data: await readCapped(response, maxBytes),
       contentType: response.headers.get("content-type") ?? "application/octet-stream",
       filename
     };
@@ -303,6 +304,32 @@ export class ZimbraClient {
     }
     return aid;
   }
+}
+
+/** Reads a response body, refusing (before or while streaming) anything larger than maxBytes. */
+async function readCapped(response: Response, maxBytes: number): Promise<Buffer> {
+  const tooBig = () =>
+    new ZimbraError("http.TOO_BIG", `The attachment is larger than the ${Math.round(maxBytes / 1048576)} MB limit; open it in webmail instead.`);
+  const declared = Number(response.headers.get("content-length") ?? NaN);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel();
+    throw tooBig();
+  }
+  if (!response.body) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw tooBig();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Resolves with `promise`, or rejects as soon as `signal` aborts (without cancelling the shared promise). */

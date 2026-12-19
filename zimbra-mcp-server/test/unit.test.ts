@@ -323,3 +323,18 @@ test("cancelling one caller during login does not abort the others", async () =>
   await assert.rejects(cancelled);
   assert.deepEqual(await other, {});
 });
+
+test("downloadPart refuses bodies over the cap, declared or streamed", async () => {
+  let declare = true;
+  const big = new Uint8Array(2048);
+  const f = soapOrRest(() =>
+    declare
+      ? new Response(big, { headers: { "content-length": "2048" } })
+      : new Response(new ReadableStream({ start(c) { c.enqueue(big.slice(0, 1024)); c.enqueue(big.slice(1024)); c.close(); } }))
+  );
+  const c = new ZimbraClient({ baseUrl: "https://z.test", email: "me@x.io", getPassword: async () => "pw", fetchImpl: f.impl });
+  await assert.rejects(c.downloadPart("1", "2", undefined, 1000), /larger than/);
+  declare = false;
+  await assert.rejects(c.downloadPart("1", "2", undefined, 1500), /larger than/);
+  assert.equal((await c.downloadPart("1", "2", undefined, 4096)).data.length, 2048);
+});

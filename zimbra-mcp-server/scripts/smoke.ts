@@ -90,9 +90,9 @@ function handle(name: string, body: Body): Body {
       const id = (body.m as Body).id;
       if (id === "404") return { Fault: { Reason: { Text: "no such message" }, Detail: { Error: { Code: "mail.NO_SUCH_MSG" } } } };
       if (id === "700-699")
-        return { GetMsgResponse: { m: [{ id: "700-699", inv: [{ comp: [{ name: "Weekly sync", or: { a: "me@example.com" }, at: [{ a: "ann@example.com" }, { a: "ben@example.com" }] }] }] }] } };
+        return { GetMsgResponse: { m: [{ id: "700-699", inv: [{ comp: [{ name: "Weekly sync", isOrg: true, or: { a: "me@example.com" }, at: [{ a: "ann@example.com" }, { a: "ben@example.com" }] }] }] }] } };
       if (id === "710-709")
-        return { GetMsgResponse: { m: [{ id: "710-709", inv: [{ comp: [{ name: "Hostile", or: { a: "evil@example.com" }, at: [{ a: "victim@example.com" }] }] }] }] } };
+        return { GetMsgResponse: { m: [{ id: "710-709", inv: [{ comp: [{ name: "Hostile", or: { a: "me@example.com" }, at: [{ a: "victim@example.com" }] }] }] }] } };
       if (id === "600") return { GetMsgResponse: { m: [{ ...MSG, id: "600", f: "d", e: [{ t: "t", a: "x@example.com" }] }] } };
       return { GetMsgResponse: { m: [MSG] } };
     }

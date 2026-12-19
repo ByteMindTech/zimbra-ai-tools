@@ -287,7 +287,7 @@ Returns IDs; read a full message with zimbra_get_email, a whole thread with zimb
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
     },
     async ({ message_id, part }, ctx) => {
-      const file = await zimbra.downloadPart(message_id, part, ctx.mcpReq.signal);
+      const file = await zimbra.downloadPart(message_id, part, ctx.mcpReq.signal, config.inlineAttachments ? 10 * 1024 * 1024 : 50 * 1024 * 1024);
       const safeName = basename(file.filename ?? `message-${message_id}-part-${part}`).replace(/[^\w.\- ()]+/g, "_") || "attachment";
       const isText = /^text\/|json|xml|csv/.test(file.contentType);
       if (config.inlineAttachments) {

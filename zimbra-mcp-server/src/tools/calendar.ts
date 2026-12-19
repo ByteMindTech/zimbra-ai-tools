@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { formatInTz, isoInTz, parseDateTime, zimbraDate, zimbraLocal } from "../time.js";
 import { resolveFolderId } from "../zimbra/helpers.js";
-import { bareEmail, flattenFolders, oneLine, parseAddress, type RawFolder } from "../zimbra/parse.js";
+import { flattenFolders, oneLine, parseAddress, type RawFolder } from "../zimbra/parse.js";
 import { emailList, fitPage, readOnlyAnnotations, responseFormat, text, writeAnnotations, type Deps } from "../util.js";
 
 interface RawAppt {
@@ -268,9 +268,8 @@ Times are ISO 8601; without an offset they are read in ${tz}. For all-day events
       }>("GetMsgRequest", "urn:zimbraMail", { m: { id: invite_id } }, signal);
       const comp = invite.m?.[0]?.inv?.[0]?.comp?.[0];
       if (!comp) throw new Error(`${invite_id} is not a calendar invite. Use the invite_id from zimbra_list_events.`);
-      const me = bareEmail(zimbra.email);
-      const iAmOrganizer = comp.isOrg === true || (me !== undefined && bareEmail(comp.or?.a) === me);
-      if (!iAmOrganizer) {
+      // Trust only Zimbra's server-computed isOrg flag: the organizer address inside an invite is sender-controlled.
+      if (comp.isOrg !== true) {
         throw new Error(
           `You are not the organizer of "${oneLine(comp.name) || "this event"}" (organizer: ${oneLine(comp.or?.a) || "unknown"}). ` +
             "Only the organizer can cancel it; use zimbra_respond_to_invite with response='decline' instead."
