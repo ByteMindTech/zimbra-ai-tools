@@ -59,6 +59,15 @@ try {
     req.end(JSON.stringify(init));
   });
   assert.equal(hostStatus, 403, "foreign Host → 403");
+  const healthForeignHost = await new Promise<number>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path: "/healthz", headers: { host: "zimbra-mcp:3000" } }, res => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  assert.equal(healthForeignHost, 200, "healthz answers any Host (container healthcheck, proxy)");
 
   const client = new Client({ name: "smoke-http", version: "1.0.0" });
   await client.connect(

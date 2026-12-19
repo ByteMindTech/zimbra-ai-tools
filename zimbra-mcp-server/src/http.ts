@@ -4,10 +4,10 @@
  * controls the configured mailbox, so the server refuses to start without a strong token.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createMcpExpressApp } from "@modelcontextprotocol/express";
+import { hostHeaderValidation, localhostHostValidation, localhostOriginValidation } from "@modelcontextprotocol/express";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
-import type { NextFunction, Request, Response } from "express";
+import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 
 export interface HttpOptions {
   port: number;
@@ -34,22 +34,29 @@ export function startHttp(createServer: () => McpServer, opts: HttpOptions): voi
   const token = opts.authToken;
   const handler = createMcpHandler(createServer);
   const nodeHandler = toNodeHandler(handler);
-  const app = createMcpExpressApp({
-    host: opts.host,
-    ...(opts.allowedHosts.length ? { allowedHosts: opts.allowedHosts } : {})
-  });
+  const app = express();
   app.disable("x-powered-by");
 
+  // Health check first: it reveals nothing and must answer the container healthcheck and the proxy by any Host.
   app.get("/healthz", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
   });
+
+  // DNS-rebinding protection for /mcp only (same rules as the SDK's createMcpExpressApp).
+  const isLocal = ["127.0.0.1", "localhost", "::1"].includes(opts.host);
+  const guards: RequestHandler[] = [];
+  if (opts.allowedHosts.length) guards.push(hostHeaderValidation(opts.allowedHosts));
+  else if (isLocal) guards.push(localhostHostValidation(), localhostOriginValidation());
+  else console.error(`Warning: binding ${opts.host} without MCP_ALLOWED_HOSTS; set it to the public hostname.`);
 
   const requireToken = (req: Request, res: Response, next: NextFunction) => {
     if (bearerMatches(req.headers.authorization, token)) return next();
     res.status(401).set("WWW-Authenticate", 'Bearer realm="zimbra-mcp"').json({ error: "unauthorized" });
   };
 
-  app.all("/mcp", requireToken, (req: Request, res: Response) => void nodeHandler(req, res, req.body));
+  app.all("/mcp", ...guards, requireToken, express.json({ inflate: false, limit: "4mb" }), (req: Request, res: Response) =>
+    void nodeHandler(req, res, req.body)
+  );
 
   app.listen(opts.port, opts.host, () => {
     console.error(`zimbra-mcp-server listening on http://${opts.host}:${opts.port}/mcp (bearer auth required)`);
