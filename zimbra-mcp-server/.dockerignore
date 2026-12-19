@@ -1,0 +1,8 @@
+node_modules
+dist
+deploy
+test
+scripts
+.env
+.env.*
+*.md
